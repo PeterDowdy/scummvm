@@ -21,6 +21,8 @@
 
 #include "common/system.h"
 #include "graphics/cursorman.h"
+#include "ags/ags.h"
+#include "ags/hd.h"
 #include "ags/engine/platform/base/sys_main.h"
 #include "ags/shared/util/geometry.h"
 #include "ags/shared/util/string.h"
@@ -227,7 +229,10 @@ bool sys_window_lock_mouse(bool on) {
 }
 
 void sys_window_set_mouse(int x, int y) {
-	g_system->warpMouse(x, y);
+	if (::AGS::g_vm->_hd)
+		::AGS::g_vm->_hd->warpMouse(x, y);
+	else
+		g_system->warpMouse(x, y);
 }
 
 void sys_window_destroy() {

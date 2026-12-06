@@ -29,6 +29,7 @@
 #include "ags/engine/platform/base/sys_main.h"
 #include "ags/engine/ac/timer.h"
 #include "ags/ags.h"
+#include "ags/hd.h"
 #include "ags/globals.h"
 
 namespace AGS3 {
@@ -558,6 +559,16 @@ void ScummVMRendererGraphicsDriver::Present(int xoff, int yoff, Shared::GraphicF
 	const Graphics::Surface &src = srcTransformed ?
 		*srcTransformed :
 		virtualScreen->GetAllegroBitmap()->getSurface();
+
+	if (::AGS::g_vm->_hd) {
+		// N x output (see ags/hd.h): the whole frame, whatever its format
+		::AGS::g_vm->_hd->present(src);
+		if (srcTransformed) {
+			srcTransformed->free();
+			delete srcTransformed;
+		}
+		return;
+	}
 
 	enum {
 		kRenderInitial, kRenderDirect, kRenderToABGR, kRenderToRGBA,

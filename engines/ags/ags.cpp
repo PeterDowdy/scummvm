@@ -20,6 +20,7 @@
  */
 
 #include "ags/ags.h"
+#include "ags/hd.h"
 #include "ags/detection.h"
 #include "ags/events.h"
 #include "ags/game_scanner.h"
@@ -76,8 +77,9 @@ AGSEngine *g_vm;
 
 AGSEngine::AGSEngine(OSystem *syst, const AGSGameDescription *gameDesc) : Engine(syst),
 	_gameDescription(gameDesc), _randomSource("AGS"), _events(nullptr), _music(nullptr),
-	_gfxDriver(nullptr), _globals(nullptr), _forceTextAA(false) {
+	_gfxDriver(nullptr), _hd(nullptr), _globals(nullptr), _forceTextAA(false) {
 	g_vm = this;
+	_hd = HdOutput::create();
 
 	AGS3::script_commands_init();
 	AGS3::Engine::SavegameComponents::component_handlers_init();
@@ -102,6 +104,7 @@ AGSEngine::~AGSEngine() {
 		                           _G(our_eip), _G(EngineVersion).LongString.GetCStr());
 	}
 
+	delete _hd;
 	delete _events;
 	delete _music;
 	delete _globals;
@@ -309,6 +312,16 @@ void AGSEngine::setGraphicsMode(size_t w, size_t h, int colorDepth) {
 	if (!getPixelFormat(colorDepth, format))
 		error("Unsupported color depth %d", colorDepth);
 
+	debug("AGS: graphics mode %dx%d, %d bit", (int)w, (int)h, colorDepth);
+	if (_hd && HdOutput::supportsDepth(colorDepth)) {
+		_hd->initScreen(w, h);
+		return;
+	}
+	if (_hd) {
+		warning("HD output: %d-bit games are not supported, HD disabled", colorDepth);
+		delete _hd;
+		_hd = nullptr;
+	}
 	initGraphics(w, h, &format);
 }
 
@@ -386,6 +399,7 @@ int AGSEngine::getAutosaveSlot() const {
 }
 
 void AGSEngine::GUIError(const Common::String &msg) {
+	warning("AGS: %s", msg.c_str());
 	GUIErrorMessage(msg);
 }
 
