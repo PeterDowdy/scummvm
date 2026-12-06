@@ -23,6 +23,9 @@
 #include "ags/ags.h"
 #include "ags/globals.h"
 #include "ags/shared/ac/sprite_cache.h"
+#include "ags/engine/ac/global_room.h"
+#include "ags/shared/core/asset_manager.h"
+#include "ags/shared/util/string.h"
 #include "ags/shared/gfx/allegro_bitmap.h"
 #include "ags/shared/script/cc_common.h"
 #include "graphics/palette.h"
@@ -36,6 +39,8 @@ AGSConsole::AGSConsole(AGSEngine *vm) : GUI::Debugger(), _vm(vm), _logOutputTarg
 	registerCmd("ags_set_script_dump", WRAP_METHOD(AGSConsole, Cmd_SetScriptDump));
 	registerCmd("ags_sprite_info",   WRAP_METHOD(AGSConsole, Cmd_getSpriteInfo));
 	registerCmd("ags_sprite_dump",  WRAP_METHOD(AGSConsole, Cmd_dumpSprite));
+	registerCmd("room",  WRAP_METHOD(AGSConsole, Cmd_room));
+	registerCmd("ags_rooms",  WRAP_METHOD(AGSConsole, Cmd_listRooms));
 
 	_logOutputTarget = new LogOutputTarget();
 	_agsDebuggerOutput = _GP(DbgMgr).RegisterOutput("ScummVMLog", _logOutputTarget, AGS3::AGS::Shared::kDbgMsg_None);
@@ -74,6 +79,33 @@ static const GroupName groupNames[] = {
 	{"ManObj", AGS3::AGS::Shared::kDbgGroup_ManObj},
 	{nullptr, (AGS3::uint32_t)-1}
 };
+
+bool AGSConsole::Cmd_room(int argc, const char **argv) {
+	// Like the SCI debugger's `room`: without a number it says where the player is (the test harness asks that)
+	debugPrintf("Current room number is %d\n", _G(displayed_room));
+	if (argc == 2) {
+		int room = atoi(argv[1]);
+		if (!_GP(AssetMgr)->DoesAssetExist(AGS3::AGS::Shared::String::FromFormat("room%d.crm", room))) {
+			debugPrintf("There is no room %d\n", room);
+			return true;
+		}
+		AGS3::NewRoom(room);
+		debugPrintf("Room number changed to %d\n", room);
+	} else if (argc != 1) {
+		debugPrintf("Usage: %s [room]\n", argv[0]);
+	}
+	return true;
+}
+
+bool AGSConsole::Cmd_listRooms(int argc, const char **argv) {
+	Common::String list;
+	for (int i = 0; i < 1000; i++) {
+		if (_GP(AssetMgr)->DoesAssetExist(AGS3::AGS::Shared::String::FromFormat("room%d.crm", i)))
+			list += Common::String::format("%d ", i);
+	}
+	debugPrintf("Rooms: %s\n", list.c_str());
+	return true;
+}
 
 bool AGSConsole::Cmd_listDebugGroups(int argc, const char **argv) {
 	if (argc != 1) {

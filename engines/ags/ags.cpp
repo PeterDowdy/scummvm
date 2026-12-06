@@ -227,6 +227,10 @@ Common::Error AGSEngine::run() {
 		return Common::kNoError;
 	}
 
+	// Test aid: start the game in this room (like --startr, which the fixed command line can't carry)
+	if (ConfMan.hasKey("ags_start_room"))
+		_G(override_start_room) = ConfMan.getInt("ags_start_room");
+
 	if (!_G(justTellInfo))
 		_G(platform)->SetGUIMode(true);
 	AGS3::init_debug(startup_opts, _G(justTellInfo));
