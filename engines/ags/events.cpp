@@ -21,6 +21,8 @@
 
 #include "common/system.h"
 #include "ags/events.h"
+#include "ags/ags.h"
+#include "ags/hd.h"
 #include "ags/globals.h"
 #include "ags/shared/ac/keycode.h"
 
@@ -42,7 +44,28 @@ EventsManager::~EventsManager() {
 void EventsManager::pollEvents() {
 	Common::Event e;
 
+	if (g_vm->_hd)
+		g_vm->_hd->tick();
+
 	while (g_system->getEventManager()->pollEvent(e)) {
+		if (g_vm->_hd) {
+			// The game's coordinates are the unscaled ones
+			switch (e.type) {
+			case Common::EVENT_MOUSEMOVE:
+			case Common::EVENT_LBUTTONDOWN:
+			case Common::EVENT_LBUTTONUP:
+			case Common::EVENT_RBUTTONDOWN:
+			case Common::EVENT_RBUTTONUP:
+			case Common::EVENT_MBUTTONDOWN:
+			case Common::EVENT_MBUTTONUP:
+			case Common::EVENT_WHEELUP:
+			case Common::EVENT_WHEELDOWN:
+				e.mouse = g_vm->_hd->toLow(e.mouse);
+				break;
+			default:
+				break;
+			}
+		}
 		switch (e.type) {
 		case Common::EVENT_QUIT:
 		case Common::EVENT_RETURN_TO_LAUNCHER:
@@ -112,7 +135,10 @@ Common::Event EventsManager::readEvent() {
 }
 
 void EventsManager::warpMouse(const Common::Point &newPos) {
-	g_system->warpMouse(newPos.x, newPos.y);
+	if (g_vm->_hd)
+		g_vm->_hd->warpMouse(newPos.x, newPos.y);
+	else
+		g_system->warpMouse(newPos.x, newPos.y);
 }
 
 bool EventsManager::isModifierKey(const Common::KeyCode &keycode) const {

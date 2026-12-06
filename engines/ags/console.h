@@ -51,6 +51,9 @@ private:
 	bool Cmd_getSpriteInfo(int argc, const char **argv);
 	bool Cmd_dumpSprite(int argc, const char **argv);
 
+	bool Cmd_room(int argc, const char **argv);
+	bool Cmd_listRooms(int argc, const char **argv);
+
 	const char *getVerbosityLevel(AGS3::uint32_t groupID) const;
 	AGS3::uint32_t parseGroup(const char *, bool &) const;
 	AGS3::AGS::Shared::MessageType parseLevel(const char *, bool &) const;

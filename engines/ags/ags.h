@@ -57,6 +57,7 @@ namespace AGS {
 struct AGSGameDescription;
 struct PluginVersion;
 class EventsManager;
+class HdOutput;
 class Music;
 
 struct PluginVersion {
@@ -75,6 +76,7 @@ public:
 	EventsManager *_events;
 	Music *_music;
 	::AGS3::GFX_DRIVER *_gfxDriver;
+	HdOutput *_hd;   ///< the N x output (see hd.h), or nullptr
 	::AGS3::Globals *_globals;
 	bool _forceTextAA;
 protected:

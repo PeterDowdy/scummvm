@@ -6,6 +6,7 @@ MODULE_OBJS = \
 	events.o \
 	game_scanner.o \
 	globals.o \
+	hd.o \
 	metaengine.o \
 	music.o \
 	console.o \
