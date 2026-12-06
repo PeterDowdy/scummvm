@@ -40,6 +40,8 @@ struct PlaneShowStyle;
  * Frameout class, kFrameOut and relevant functions for SCI32 games.
  * Roughly equivalent to GraphicsMgr in SSCI.
  */
+class GfxHd32;
+
 class GfxFrameout {
 	friend class GfxTransitions32;
 
@@ -55,6 +57,17 @@ public:
 	 * 320x240.
 	 */
 	inline bool isHiRes() const { return _isHiRes; }
+
+	/**
+	 * The HD output, or nullptr when the game presents its 8-bit screen as it
+	 * is (see GfxHd32).
+	 */
+	GfxHd32 *hd32() const { return _hd32; }
+
+	/** A video player takes over the OSystem screen (suspend), and gives it back (resume). */
+	void suspendHd32();
+	void resumeHd32();
+	bool hd32Active() const;
 
 	/**
 	 * Gets the x-resolution used by game scripts.
@@ -86,6 +99,8 @@ private:
 	 * Whether or not the game should render at a resolution above 320x240.
 	 */
 	bool _isHiRes;
+
+	GfxHd32 *_hd32;
 
 	/**
 	 * The resolution used by game scripts.

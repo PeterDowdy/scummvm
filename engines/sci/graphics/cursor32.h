@@ -48,6 +48,12 @@ public:
 	bool deviceMoved(Common::Point &position);
 
 	/**
+	 * The screen rectangle the cursor covers (painted straight to the screen, not into the frame buffer, until
+	 * something paints over it).
+	 */
+	const Common::Rect &getCursorRect() const { return _cursor.rect; }
+
+	/**
 	 * Called by GfxFrameout once for each show rectangle that is going to be
 	 * drawn to hardware.
 	 */

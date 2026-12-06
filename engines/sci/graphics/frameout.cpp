@@ -54,6 +54,7 @@
 #include "sci/graphics/screen_item32.h"
 #include "sci/graphics/text32.h"
 #include "sci/graphics/frameout.h"
+#include "sci/graphics/hd32.h"
 #include "sci/graphics/transitions32.h"
 #include "sci/graphics/video32.h"
 
@@ -79,7 +80,13 @@ GfxFrameout::GfxFrameout(SegManager *segMan, GfxPalette32 *palette, GfxTransitio
 	} else {
 		_currentBuffer.create(320, 200, Graphics::PixelFormat::createFormatCLUT8());
 	}
-	initGraphics(_currentBuffer.w, _currentBuffer.h);
+	_hd32 = nullptr;
+	if (g_sci->getGameId() == GID_QFG4 && !_isHiRes)
+		_hd32 = GfxHd32::create(_currentBuffer.w, _currentBuffer.h);
+	if (_hd32)
+		_hd32->initScreen();
+	else
+		initGraphics(_currentBuffer.w, _currentBuffer.h);
 
 	switch (g_sci->getGameId()) {
 	case GID_HOYLE5:
@@ -117,6 +124,7 @@ GfxFrameout::~GfxFrameout() {
 	clear();
 	CelObj::deinit();
 	_currentBuffer.free();
+	delete _hd32;
 }
 
 void GfxFrameout::run() {
@@ -642,7 +650,31 @@ void GfxFrameout::directFrameOut(const Common::Rect &showRect) {
 	showBits();
 }
 
+void GfxFrameout::suspendHd32() {
+	if (_hd32)
+		_hd32->suspend();
+}
+
+void GfxFrameout::resumeHd32() {
+	if (_hd32)
+		_hd32->resume();
+}
+
+bool GfxFrameout::hd32Active() const {
+	return _hd32 && !_hd32->suspended();
+}
+
 void GfxFrameout::redrawGameScreen(const Common::Rect &skipRect) const {
+	if (_hd32) {
+		Common::Rect rects[4];
+		int splitCount = splitRects(Common::Rect(_currentBuffer.w, _currentBuffer.h), skipRect, rects);
+		while (splitCount-- > 0) {
+			const Common::Rect &r = rects[splitCount];
+			_hd32->copyRectToScreen((const byte *)_currentBuffer.getBasePtr(r.left, r.top), _currentBuffer.w, r.left, r.top, r.width(), r.height());
+		}
+		return;
+	}
+
 	Common::ScopedPtr<Graphics::Surface> game(_currentBuffer.convertTo(g_system->getScreenFormat(), _palette->getHardwarePalette()));
 	assert(game);
 
@@ -661,7 +693,10 @@ void GfxFrameout::redrawGameScreen(const Common::Rect &skipRect) const {
 void GfxFrameout::resetHardware() {
 	updateMousePositionForRendering();
 	_showList.add(Common::Rect(_currentBuffer.w, _currentBuffer.h));
-	g_system->getPaletteManager()->setPalette(_palette->getHardwarePalette(), 0, 256);
+	if (_hd32)
+		_hd32->setPalette(_palette->getHardwarePalette(), 0, 256);
+	else
+		g_system->getPaletteManager()->setPalette(_palette->getHardwarePalette(), 0, 256);
 	showBits();
 }
 
@@ -1109,7 +1144,9 @@ void GfxFrameout::showBits() {
 			continue;
 		}
 
-		if (g_system->getScreenFormat() != _currentBuffer.format) {
+		if (_hd32) {
+			_hd32->copyRectToScreen(sourceBuffer, _currentBuffer.w, rounded.left, rounded.top, rounded.width(), rounded.height());
+		} else if (g_system->getScreenFormat() != _currentBuffer.format) {
 			// This happens (at least) when playing a video in Shivers with
 			// HQ video on & subtitles on
 			Graphics::Surface *screenSurface = _currentBuffer.getSubArea(rounded).convertTo(g_system->getScreenFormat(), _palette->getHardwarePalette());
@@ -1121,6 +1158,9 @@ void GfxFrameout::showBits() {
 			g_system->copyRectToScreen(sourceBuffer, _currentBuffer.w, rounded.left, rounded.top, rounded.width(), rounded.height());
 		}
 	}
+
+	if (_hd32)
+		_hd32->verify((const byte *)_currentBuffer.getPixels(), _palette->getHardwarePalette(), _cursor->getCursorRect());
 
 	_cursor->donePainting();
 
@@ -1199,6 +1239,9 @@ void GfxFrameout::alterVmap(const Palette &palette1, const Palette &palette2, co
 }
 
 void GfxFrameout::updateScreen(const int delta) {
+	if (_hd32)
+		_hd32->tick();
+
 	// Using OSystem::getMillis instead of Sci::getTickCount here because these
 	// values need to be monotonically increasing for the duration of the
 	// GfxFrameout object or else the screen will stop updating
@@ -1267,12 +1310,18 @@ void GfxFrameout::shakeScreen(int16 numShakes, const ShakeDirection direction) {
 			shakeYOffset = _isHiRes ? 8 : 4;
 		}
 
-		g_system->setShakePos(shakeXOffset, shakeYOffset);
+		if (_hd32)
+			_hd32->setShakePos(shakeXOffset, shakeYOffset);
+		else
+			g_system->setShakePos(shakeXOffset, shakeYOffset);
 
 		updateScreen();
 		g_sci->getEngineState()->sleep(3);
 
-		g_system->setShakePos(0, 0);
+		if (_hd32)
+			_hd32->setShakePos(0, 0);
+		else
+			g_system->setShakePos(0, 0);
 
 		updateScreen();
 		g_sci->getEngineState()->sleep(3);

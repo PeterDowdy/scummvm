@@ -28,6 +28,8 @@
 #include "sci/resource/resource.h"
 #include "sci/util.h"
 #include "sci/engine/features.h"
+#include "sci/graphics/frameout.h"
+#include "sci/graphics/hd32.h"
 #include "sci/graphics/palette32.h"
 #include "sci/graphics/remap32.h"
 #include "sci/graphics/screen.h"
@@ -537,7 +539,9 @@ void GfxPalette32::updateHardware() {
 	// If the system is in a high color mode, which can happen during video
 	// playback, attempting to send the palette to OSystem is illegal and will
 	// result in a crash
-	if (g_system->getScreenFormat().bytesPerPixel == 1) {
+	if (g_sci->_gfxFrameout && g_sci->_gfxFrameout->hd32()) {
+		g_sci->_gfxFrameout->hd32()->setPalette(bpal, 0, 256);
+	} else if (g_system->getScreenFormat().bytesPerPixel == 1) {
 		g_system->getPaletteManager()->setPalette(bpal, 0, 256);
 	}
 
