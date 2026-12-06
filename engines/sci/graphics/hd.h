@@ -183,6 +183,13 @@ public:
 	bool isResampled(uint16 id) const { return id && _records[id].resampled; }
 	bool isOverlay(uint16 id) const { return id && _records[id].overlay; }
 
+	/**
+	 * The game is animating (cycling) palette entries ``from`` to ``to`` - 1 (kPalette(PalAnimate)). The range counts
+	 * as animated for a short while after its last call: pixels in it are graded for brightness only, smoothly, so a
+	 * restyled picture shimmers like the original without the original's per-pixel colours (see compose).
+	 */
+	void noteAnimated(int from, int to, uint32 now);
+
 	// Faces (see above)
 	/**
 	 * A cel of a view with a face.json was drawn (not by an actor). Returns the record its pixels belong to:
@@ -218,7 +225,7 @@ public:
 	 * displayed pixel, where it was drawn relative to where it is shown (screen copies to another position,
 	 * e.g. scroll transitions), packed as (dx & 0xFFFF) | dy << 16.
 	 */
-	void compose(const byte *low, const uint16 *prov, const int32 *shift, int lowPitch, const Common::Rect &r,
+	void compose(const byte *low, const uint16 *prov, const int32 *shift, int lowPitch, int lowHeight, const Common::Rect &r,
 		const byte *livePal, byte *out, int outPitch, const Graphics::PixelFormat &fmt) const;
 
 private:
@@ -239,6 +246,8 @@ private:
 	struct KeyHash { uint operator()(uint64 v) const { return (uint)(v ^ (v >> 32)); } };
 	Common::HashMap<uint64, uint16, KeyHash> _recordIndex;
 	uint16 _background;
+	bool _cycleEnabled;                                      ///< hd_cycle (default on): grade animated entries smoothly
+	uint32 _animUntil[256];                                  ///< per palette entry: animated until this time (ms)
 	bool _tweensEnabled;
 	Common::HashMap<int, Common::HashMap<Common::String, Common::Array<HdTween> > > _tweens; ///< view -> "loop.cel"
 	Common::HashMap<uint32, HdActor> _actors;

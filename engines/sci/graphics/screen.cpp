@@ -235,6 +235,11 @@ GfxScreen::~GfxScreen() {
 	delete _hd;
 }
 
+void GfxScreen::hdNoteAnimated(int from, int to) {
+	if (_hd)
+		_hd->noteAnimated(from, to, g_system->getMillis());
+}
+
 void GfxScreen::hdBeginView(int view, int loop, int cel, bool mirror, int16 left, int16 top, int16 dstW, int16 dstH,
 		byte priority, int16 celAx, int16 celAy, int cels, bool scaled, bool resampled) {
 	_hdCurrent = 0;

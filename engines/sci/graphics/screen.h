@@ -165,6 +165,7 @@ public:
 
 	// HD presentation layer (see hd.h). All no-ops unless an HD pack is active.
 	bool hdActive() const { return _hd != nullptr; }
+	void hdNoteAnimated(int from, int to);
 	/**
 	 * Following visual writes come from this view cel, whose full cel rect starts at left/top. ``celAx``/
 	 * ``celAy`` is the anchor inside the drawn cel; ``scaled`` draws are never overlays (see hd.h); ``resampled`` marks a draw at a scale other than 1:1.

@@ -572,10 +572,16 @@ bool GfxPalette::kernelAnimate(byte fromColor, byte toColor, int speed) {
 	}
 
 	g_sci->getEngineState()->_throttleTrigger = true;
+	_screen->hdNoteAnimated(fromColor, toColor);
 
 	for (scheduleNr = 0; scheduleNr < scheduleCount; scheduleNr++) {
 		if (_schedules[scheduleNr].from == fromColor) {
 			if (_schedules[scheduleNr].schedule <= now) {
+				static uint32 lastLogged[256];
+				if (now - lastLogged[fromColor] >= 120 || lastLogged[fromColor] > now) {
+					lastLogged[fromColor] = now;
+					debugC(kDebugLevelGraphics, "Palette animation: colours %d-%d, speed %d", fromColor, toColor - 1, speed);
+				}
 				if (speed > 0) {
 					// TODO: Not really sure about this, sierra sci seems to do exactly this here
 					col = _sysPalette.colors[fromColor];
