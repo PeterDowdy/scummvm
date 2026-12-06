@@ -62,6 +62,18 @@ static bool play_video(Video::VideoDecoder *decoder, const char *name, int flags
 		return false;
 	}
 
+	if (dynamic_cast<Video::MPEGPSDecoder *>(decoder)) {
+		// The MPEG decoder never gives up on an Ogg file (a game's Theora video, tried as MPEG after the Theora
+		// attempt failed), so it is not offered one
+		byte magic[4] = { 0, 0, 0, 0 };
+		video_stream->Read(magic, 4);
+		video_stream->Seek(0, AGS::Shared::kSeekBegin);
+		if (!memcmp(magic, "OggS", 4)) {
+			warning("'%s' is an Ogg file, not MPEG: skipped", name);
+			return false;
+		}
+	}
+
 	AGS::Shared::ScummVMReadStream *stream = new AGS::Shared::ScummVMReadStream(video_stream.get(), DisposeAfterUse::NO);
 
 	if (!decoder->loadStream(stream)) {
