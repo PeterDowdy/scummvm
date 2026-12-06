@@ -62,6 +62,7 @@ MODULE_OBJS := \
 	graphics/scifont.o \
 	graphics/scifx.o \
 	graphics/hd.o \
+	graphics/hd32.o \
 	graphics/screen.o \
 	graphics/text16.o \
 	graphics/transitions.o \

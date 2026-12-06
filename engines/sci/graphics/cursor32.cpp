@@ -27,8 +27,17 @@
 #include "sci/graphics/celobj32.h"  // for CelObjView, CelInfo32, Ratio
 #include "sci/graphics/cursor32.h"
 #include "sci/graphics/frameout.h"  // for GfxFrameout
+#include "sci/graphics/hd32.h"
+#include "sci/sci.h"
 
 namespace Sci {
+
+static void warpMouse(int16 x, int16 y) {
+	if (g_sci->_gfxFrameout->hd32())
+		g_sci->_gfxFrameout->hd32()->warpMouse(x, y);
+	else
+		g_system->warpMouse(x, y);
+}
 
 enum {
 	kGfxCursor32SkipColor = 255
@@ -132,7 +141,10 @@ void GfxCursor32::drawToScreen(const DrawRegion &source) {
 	const int16 sourceYOffset = drawRect.top - source.rect.top;
 	byte *sourcePixel = source.data + (sourceYOffset * source.rect.width()) + sourceXOffset;
 
-	g_system->copyRectToScreen(sourcePixel, source.rect.width(), drawRect.left, drawRect.top, drawRect.width(), drawRect.height());
+	if (g_sci->_gfxFrameout->hd32())
+		g_sci->_gfxFrameout->hd32()->copyRectToScreen(sourcePixel, source.rect.width(), drawRect.left, drawRect.top, drawRect.width(), drawRect.height());
+	else
+		g_system->copyRectToScreen(sourcePixel, source.rect.width(), drawRect.left, drawRect.top, drawRect.width(), drawRect.height());
 }
 
 void GfxCursor32::unhide() {
@@ -184,7 +196,7 @@ void GfxCursor32::setRestrictedArea(const Common::Rect &rect) {
 	}
 
 	if (restricted) {
-		g_system->warpMouse(_position.x, _position.y);
+		warpMouse(_position.x, _position.y);
 	}
 }
 
@@ -283,7 +295,7 @@ void GfxCursor32::setPosition(const Common::Point &position) {
 	newPosition.y = (position.y * Ratio(screenHeight, scriptHeight)).toInt();
 
 	if (!deviceMoved(newPosition)) {
-		g_system->warpMouse(newPosition.x, newPosition.y);
+		warpMouse(newPosition.x, newPosition.y);
 	}
 }
 
@@ -338,7 +350,7 @@ bool GfxCursor32::deviceMoved(Common::Point &position) {
 	}
 
 	if (restricted) {
-		g_system->warpMouse(position.x, position.y);
+		warpMouse(position.x, position.y);
 	}
 
 	if (_position != position) {

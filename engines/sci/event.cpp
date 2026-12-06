@@ -32,6 +32,7 @@
 #ifdef ENABLE_SCI32
 #include "sci/graphics/cursor32.h"
 #include "sci/graphics/frameout.h"
+#include "sci/graphics/hd32.h"
 #endif
 #include "sci/graphics/screen.h"
 
@@ -212,6 +213,8 @@ SciEvent EventManager::getScummVMEvent() {
 	if (getSciVersion() >= SCI_VERSION_2) {
 		mousePos = em->getMousePos();
 		const GfxFrameout *gfxFrameout = g_sci->_gfxFrameout;
+		if (gfxFrameout->hd32())
+			mousePos = gfxFrameout->hd32()->toLow(mousePos);
 
 		// This will clamp `mousePos` according to the restricted zone,
 		// so any cursor or screen item associated with the mouse position

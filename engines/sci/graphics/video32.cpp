@@ -55,8 +55,11 @@ namespace Sci {
 extern int showScummVMDialog(const Common::U32String &message, const Common::U32String &altButton = Common::U32String(), bool alignCenter = true);
 
 bool VideoPlayer::open(const Common::Path &fileName) {
+	// Players draw straight into the OSystem screen at low-res coordinates (endHQVideo gives the HD screen back)
+	g_sci->_gfxFrameout->suspendHd32();
 	if (!_decoder->loadFile(fileName)) {
 		warning("Failed to load %s", fileName.toString().c_str());
+		g_sci->_gfxFrameout->resumeHd32();
 		return false;
 	}
 
@@ -88,15 +91,19 @@ bool VideoPlayer::startHQVideo(const Graphics::PixelFormat &format) {
 }
 
 bool VideoPlayer::endHQVideo() {
-	if (g_system->getScreenFormat().bytesPerPixel != 1) {
+	bool wasHQ = false;
+	if (g_sci->_gfxFrameout->hd32() && g_sci->_gfxFrameout->hd32Active()) {
+		// Nothing was taken over
+	} else if (g_system->getScreenFormat().bytesPerPixel != 1) {
 		const Graphics::PixelFormat format = Graphics::PixelFormat::createFormatCLUT8();
 		bool success = g_sci->_gfxFrameout->setPixelFormat(&format);
 		assert(success);
 		_hqVideoMode = false;
-		return true;
+		wasHQ = true;
 	}
 
-	return false;
+	g_sci->_gfxFrameout->resumeHd32();
+	return wasHQ;
 }
 
 void VideoPlayer::setSubtitlePosition() const {
