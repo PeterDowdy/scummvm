@@ -77,6 +77,8 @@ GfxHd::GfxHd(const Common::FSNode &root, int scale) : _root(root), _scale(scale)
 	indexFiles(root, "");
 	_tweensEnabled = !ConfMan.hasKey("hd_tweens") || ConfMan.getBool("hd_tweens");
 	_facesEnabled = !ConfMan.hasKey("hd_faces") || ConfMan.getBool("hd_faces");
+	_cycleEnabled = !ConfMan.hasKey("hd_cycle") || ConfMan.getBool("hd_cycle");
+	memset(_animUntil, 0, sizeof(_animUntil));
 	HdRecord none = { nullptr, 0, 0, 0, 0, false, false, false, -1 };
 	_records.resize(0x10000);
 	for (auto &r : _records)
@@ -527,10 +529,66 @@ inline void putOut(byte *dst, const Graphics::PixelFormat &fmt, int r, int g, in
 
 } // End of anonymous namespace
 
-void GfxHd::compose(const byte *low, const uint16 *prov, const int32 *shift, int lowPitch, const Common::Rect &r,
+void GfxHd::noteAnimated(int from, int to, uint32 now) {
+	for (int i = MAX(from, 0); i < MIN(to, 256); i++)
+		_animUntil[i] = now + 1500;
+}
+
+namespace {
+
+inline int luma(const byte *c) {
+	return (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000;
+}
+
+/** Brightness ratio of a palette entry now against the one the art was made for: fades and cycling alike. */
+inline float brightnessGain(const byte *live, const byte *ref) {
+	return CLIP((luma(live) + 8.0f) / (luma(ref) + 8.0f), 0.0f, 2.5f);
+}
+
+} // End of anonymous namespace
+
+void GfxHd::compose(const byte *low, const uint16 *prov, const int32 *shift, int lowPitch, int lowHeight, const Common::Rect &r,
 		const byte *livePal, byte *out, int outPitch, const Graphics::PixelFormat &fmt) const {
 	const int n = _scale;
 	const int bpp = fmt.bytesPerPixel;
+	const uint32 now = g_system->getMillis();
+	bool animated[256];
+	bool anyAnimated = false;
+	for (int k = 0; k < 256; k++) {
+		animated[k] = _cycleEnabled && _animUntil[k] > now;
+		anyAnimated |= animated[k];
+	}
+	// Low-res pixels with an animated pixel in their 3x3 neighbourhood (the only ones the animation grades)
+	Common::Array<byte> nearAnimated;
+	if (anyAnimated) {
+		const int y0 = MAX(r.top - 1, 0), y1 = MIN<int>(r.bottom + 1, lowHeight);
+		const int x0 = MAX(r.left - 1, 0), x1 = MIN<int>(r.right + 1, lowPitch);
+		Common::Array<byte> flag(lowPitch * lowHeight), wide(lowPitch * lowHeight);
+		nearAnimated.resize(lowPitch * lowHeight);
+		for (int y = y0; y < y1; y++)
+			for (int x = x0; x < x1; x++)
+				flag[y * lowPitch + x] = animated[low[y * lowPitch + x]];
+		for (int y = y0; y < y1; y++) {
+			for (int x = x0; x < x1; x++) {
+				byte v = flag[y * lowPitch + x];
+				if (x > x0)
+					v |= flag[y * lowPitch + x - 1];
+				if (x + 1 < x1)
+					v |= flag[y * lowPitch + x + 1];
+				wide[y * lowPitch + x] = v;
+			}
+		}
+		for (int y = y0; y < y1; y++) {
+			for (int x = x0; x < x1; x++) {
+				byte v = wide[y * lowPitch + x];
+				if (y > y0)
+					v |= wide[(y - 1) * lowPitch + x];
+				if (y + 1 < y1)
+					v |= wide[(y + 1) * lowPitch + x];
+				nearAnimated[y * lowPitch + x] = v;
+			}
+		}
+	}
 	const HdRecord *bg = (_background && _background < _records.size()) ? &_records[_background] : nullptr;
 
 	for (int y = r.top; y < r.bottom; y++) {
@@ -579,12 +637,53 @@ void GfxHd::compose(const byte *low, const uint16 *prov, const int32 *shift, int
 			grade.set(live, rec.img, idx);
 			const bool underlay = bg && bg != &rec && covers(*bg, sx, sy);
 
+			// Near an animated (cycling) palette entry: the brightness gains (live over reference, so a fade is
+			// in them too) of this low-res pixel and of its neighbours in the same picture, interpolated across
+			// the block so a glint fades out smoothly into the pixels around it. A colour cast (day/night) isn't
+			// applied here, only brightness. -1: another drawing's pixel, which takes this pixel's gain.
+			float gain[3][3];
+			bool cycling = false;
+			if (anyAnimated && rec.img->hasRef && nearAnimated[y * lowPitch + x]) {
+				for (int dy = -1; dy <= 1; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						const int nx = x + dx, ny = y + dy;
+						float &g = gain[dy + 1][dx + 1];
+						g = -1;
+						if (nx >= 0 && nx < lowPitch && ny >= 0 && ny < lowHeight &&
+								(!(dx | dy) || (prov && prov[ny * lowPitch + nx] == id))) {
+							const byte nidx = low[ny * lowPitch + nx];
+							g = brightnessGain(&livePal[nidx * 3], &rec.img->refPal[nidx * 3]);
+							cycling |= animated[nidx];
+						}
+					}
+				}
+			}
+
 			for (int j = 0; j < n; j++) {
 				for (int i = 0; i < n; i++) {
 					const uint32 p = sample(rec, n, sx, sy, i, j);
 					const int a = p & 0xFF;
 					int cr, cg, cb;
 					grade.apply(p, cr, cg, cb);
+					if (cycling) {
+						// Art still in the original colour of this entry shows the live colour exactly; any other
+						// colour keeps its hue and takes the entry's brightness change
+						const byte *ref = &rec.img->refPal[idx * 3];
+						const int pr = (p >> 24) & 0xFF, pg = (p >> 16) & 0xFF, pb = (p >> 8) & 0xFF;
+						if (ABS(pr - ref[0]) > 2 || ABS(pg - ref[1]) > 2 || ABS(pb - ref[2]) > 2) {
+							const float fx = (i + 0.5f) / n - 0.5f, fy = (j + 0.5f) / n - 0.5f;
+							const int cx = fx < 0 ? 0 : 2, cy = fy < 0 ? 0 : 2;
+							const float wx = ABS(fx), wy = ABS(fy);
+							const float g00 = gain[1][1];
+							const float gx = gain[1][cx] >= 0 ? gain[1][cx] : g00;
+							const float gy = gain[cy][1] >= 0 ? gain[cy][1] : g00;
+							const float gxy = gain[cy][cx] >= 0 ? gain[cy][cx] : g00;
+							const float g = (1 - wx) * (1 - wy) * g00 + wx * (1 - wy) * gx + (1 - wx) * wy * gy + wx * wy * gxy;
+							cr = CLIP<int>((int)(pr * g + 0.5f), 0, 255);
+							cg = CLIP<int>((int)(pg * g + 0.5f), 0, 255);
+							cb = CLIP<int>((int)(pb * g + 0.5f), 0, 255);
+						}
+					}
 					if (a < 255) {
 						// Partly transparent HD pixel inside the low-res silhouette: blend over the HD background
 						// (graded like this pixel), else over the low-res colour
@@ -855,7 +954,7 @@ void HdGfxDriver::present(const Common::Rect &dirty) {
 			break;
 	}
 
-	_hd->compose(_currentBitmap, _currentProv, _currentShift, _virtualW, r, _currentPalette, _compositeBuffer, outPitch, _format);
+	_hd->compose(_currentBitmap, _currentProv, _currentShift, _virtualW, _virtualH, r, _currentPalette, _compositeBuffer, outPitch, _format);
 	for (HdFace &f : _hd->faces()) {
 		if (!f.record)
 			continue;
